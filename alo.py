@@ -1,83 +1,87 @@
 import os
 from threading import Thread
 from flask import Flask
+import telebot
 
+# --- Flask server to keep Render free Web Service alive ---
+app = Flask(name)
 
-app = Flask('')
-
-@app.route('/')
+@app.route("/")
 def home():
     return "Bot is running!"
 
-def run():
+def run_web():
     port = int(os.environ.get("PORT", 8080))
-    app.run(host='0.0.0.0', port=port)
+    app.run(host="0.0.0.0", port=port)
 
 def keep_alive():
-    t = Thread(target=run)
+    t = Thread(target=run_web, daemon=True)
     t.start()
 
-keep_alive()
+# --- Telegram Bot ---
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "AAFQESmcmnWNLn58qT-st_ob2J9G9Hqz5aI")
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "6028565929"))
 
-
-
-import time
-import telebot
-
-TOKEN = "9229808034:AAFQESmcmnWNLn58qT-st_ob2J9G9Hqz5aI"
-ADMIN_CHAT_ID = 6028565929
-
-telebot.apihelper.CONNECT_TIMEOUT = 20
-telebot.apihelper.READ_TIMEOUT = 60
-
-bot = telebot.TeleBot(TOKEN)
-
+bot = telebot.TeleBot(BOT_TOKEN)
 
 @bot.message_handler(commands=["start"])
-def send_welcome(message):
-  user_name = message.from_user.first_name
-  bot.reply_to(
-      message,
-      f"هلا حبيب قلبي {user_name}, نورت! 🌹\nاكتب رسالتك وسأقوم بتوصيلها إلى"
-      " المطور مباشرة.",
-  )
-  bot.send_message(
-      ADMIN_CHAT_ID,
-      f"🚨 تنبيه: شخص جديد دخل البوت!\n👤 الاسم: {user_name}\n🆔 الآيدي:"
-      f" {message.from_user.id}",
-      parse_mode="Markdown",
-  )
+def handle_start(message):
+    user = message.from_user
+    first_name = user.first_name or "بدون اسم"
+    user_id = user.id
 
-
-@bot.message_handler(func=lambda message: True)
-def forward_to_admin(message):
-  user_id = message.from_user.id
-  full_name = message.from_user.first_name
-  username = (
-      f"@{message.from_user.username}"
-      if message.from_user.username
-      else "بدون معرف"
-  )
-
-  text_to_send = (
-      f"📩 رسالة جديدة من: {full_name} ({username})\n"
-      f"🆔 الآيدي: {user_id}\n\n"
-      f"الرسالة: {message.text}"
-  )
-
-  bot.send_message(ADMIN_CHAT_ID, text_to_send, parse_mode="Markdown")
-  bot.reply_to(
-      message, "✅ وصلت رسالتك حبيبي، سيتم الرد عليك في أقرب وقت."
-  )
-
-
-print("Bot is running and listening...")
-
-while True:
-  try:
-    bot.infinity_polling(timeout=60, long_polling_timeout=60)
-  except Exception as e:
-    print(
-        f"صار انقطاع بالاتصال، جارٍ إعادة المحاولة خلال 5 ثوانٍ... الخطأ: {e}"
+    # Welcome message to the user
+    bot.reply_to(
+        message,
+        f"هلا حبيب القلب {first_name} نورت 🧑‍💼\nاكتب رسالتك وسأقوم بتوصيلها"
     )
-    time.sleep(5)
+
+    # Notify admin when someone presses /start
+    if user_id != ADMIN_ID:
+        try:
+            bot.send_message(
+                ADMIN_ID,
+                f"🚨 تنبيه: شخص جديد دخل البوت!\n"
+                f"👤 الاسم: {first_name}\n"
+                f"🆔 الآيدي: {user_id}"
+            )
+        except Exception as e:
+            print(f"Failed to send start alert: {e}")
+
+# Forward any non-/start message (text, photo, voice, document, etc.) to admin
+@bot.message_handler(func=lambda m: True, content_types=[
+    "text", "photo", "video", "audio", "voice", "document", "sticker", "animation", "location", "contact"
+])
+def handle_messages(message):
+    user = message.from_user
+    first_name = user.first_name or "بدون اسم"
+    username = f"@{user.username}" if user.username else "لا يوجد"
+    user_id = user.id
+
+    # Don't loop if admin sends a message directly to the bot
+    if user_id == ADMIN_ID:
+        bot.reply_to(message, "وصلت هس اشوفها 🧑‍💼")
+        return
+
+    try:
+        # 1) Forward the original message so admin sees the exact content
+        bot.forward_message(ADMIN_ID, message.chat.id, message.message_id)
+
+        # 2) Send sender info right below it so it's clear who sent it
+        bot.send_message(
+            ADMIN_ID,
+            f"📩 رسالة من: {first_name}\n"
+            f"🔗 يوزر: {username}\n"
+            f"🆔 آيدي: {user_id}"
+        )
+
+        # Confirm to the user
+        bot.reply_to(message, "وصلت هس اشوفه 🧑‍💼")
+    except Exception as e:
+        print(f"Error forwarding message: {e}")
+        bot.reply_to(message, "⚠️ صار خطأ أثناء إرسال الرسالة، حاول مرة ثانية.")
+
+if name == "main":
+    keep_alive()
+    bot.remove_webhook()
+    bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)

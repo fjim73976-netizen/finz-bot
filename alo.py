@@ -33,7 +33,7 @@ def handle_start(message):
     # Welcome message to the user
     bot.reply_to(
         message,
-        f"هلا حبيب القلب {first_name} نورت 🧑‍💼\nاكتب رسالتك وسأقوم بتوصيلها"
+        f" {first_name} ههلا 🧑‍💼\n  كتب رسالتك وتوصلني"
     )
 
     # Notify admin when someone presses /start
@@ -76,7 +76,7 @@ def handle_messages(message):
         )
 
         # Confirm to the user
-        bot.reply_to(message, "وصلت هس اشوفه 🧑‍💼")
+        bot.reply_to(message, "وصلت هس اشوفها 🧑‍💼")
     except Exception as e:
         print(f"Error forwarding message: {e}")
         bot.reply_to(message, "⚠️ صار خطأ أثناء إرسال الرسالة، حاول مرة ثانية.")
